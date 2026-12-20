@@ -201,7 +201,9 @@ const cRate=o=>num(o.comm??S.settings.comm);
 const comm=o=>o.pay==='cod'?Math.round(goods(o)*cRate(o)/10000):0;
 const feeOf=o=>o.feeOn==='customer'?num(o.fee):0;
 const payNet=L=>{const g=L.reduce((s,o)=>s+goods(o),0),f=L.reduce((s,o)=>s+feeOf(o),0),c=Math.round(L.reduce((s,o)=>s+goods(o)*cRate(o),0)/10000);return{g,f,c,n:g-c,t:g+f}};
-const profit=o=>items(o)-num(o.discount)-cost(o)-comm(o)-(o.feeOn==='us'?num(o.fee):0);
+const pdif=o=>{if(!o.paid)return 0;const p=(S.payouts||[]).find(x=>x.id===o.paid);if(!p||p.actual==null||!num(p.total))return 0;return (num(p.actual)-num(p.net))*goods(o)/num(p.total)};
+const xc=o=>(o.feeOn==='us'?num(o.fee):0)-pdif(o);
+const profit=o=>items(o)-num(o.discount)-cost(o)-comm(o)-xc(o);
 /* landed cost of one piece in dinar: yuan × rate + bag shipping shared over the bag */
 const landed=(yuan,rate,ship,pcs)=>num(yuan)*num(rate)+(num(pcs)?num(ship)/num(pcs):0);
 const lots=p=>!p?[]:Array.isArray(p.lots)?p.lots:(num(p.stock)>0?[{id:'L0',buy:'',no:'',date:'',pcs:num(p.pcs),bags:num(p.stock),cost:num(p.cost)}]:[]);
@@ -480,14 +482,14 @@ function aForm(o){const st=isS(o);open(`<h2>تعديل مبلغ الطلب #${es
  $('#aX').onclick=()=>oView(S.orders.find(y=>y.id===o.id)||o);
  F.onsubmit=e=>{e.preventDefault();const z=S.orders.find(y=>y.id===o.id)||o;if(z.paid){toast('المبلغ مستلم — لا يمكن تعديله');return}const n=Object.assign({},z,{discount:num(F.discount.value),fee:num(F.fee.value),log:[...(z.log||[]),{s:z.status,t:stamp()+' (تعديل المبلغ)'}]});if(num(n.discount)>items(n)){toast('الخصم أكبر من قيمة البضاعة');return}if(num(n.discount)<0){toast('الخصم لا يكون بالسالب');return}if(st&&paidS(n)>due(n)){toast('المدفوع ('+fmt(paidS(n))+') أكبر من الإجمالي الجديد');return}save('orders',n);toast('المبلغ الجديد '+fmt(due(n)));oView(n)}}
 function wbText(o){const c=cust(o.cust),s=S.settings;return `بوليصة شحن — ${s.name}\nرقم الطلب: ${o.no}${o.tracking?'\nرقم التتبع: '+o.tracking:''}\nالمستلم: ${c.name}${c.owner?' ('+c.owner+')':''}\nالهاتف: ${c.phone}\nالعنوان: ${gv(c)} — ${c.addr||''}\nعدد الأكياس: ${pk(o)}\nالمحتوى: ${content(o)}\n${o.pay==='cod'?'المبلغ المطلوب تحصيله: '+Math.round(due(o)).toLocaleString('en-US')+' دج':'مدفوع — لا تحصيل'}${o.notes?'\nملاحظات: '+o.notes:''}\nالمرسل: ${s.name} ${s.phone||''}`}
-function rForm(o){const st=isS(o),mx=l=>st?num(l.taken):num(l.bags);
- open(`<h2>إرجاع جزء من الطلب #${esc(o.no)}</h2><p class="meta">اكتب عدد الأكياس التي أرجعها الزبون من كل موديل. ترجع للمخزون وينقص مبلغ الطلب. إذا أرجع كل شيء استعمل «مرتجع».</p><form id="rF"><div class="pays">${o.lines.map((l,i)=>mx(l)>0?`<div><span>${esc(l.name)} <span class="meta">(${st?'أخذ':'في الطلب'} ${mx(l)})</span></span><input class="tk" data-rt="${i}" type="text" inputmode="decimal" value="0" aria-label="أكياس مرجعة ${esc(l.name)}"></div>`:'').join('')}</div>
+function rForm(o){const st=isS(o),mx=l=>num(l.bags);
+ open(`<h2>إرجاع جزء من الطلب #${esc(o.no)}</h2><p class="meta">اكتب عدد الأكياس التي أرجعها الزبون من كل موديل. ${st?'(أو الأكياس التي تراجع عنها ولم يأخذها بعد) ':''}ترجع للمخزون وينقص مبلغ الطلب. إذا أرجع كل شيء استعمل «مرتجع».</p><form id="rF"><div class="pays">${o.lines.map((l,i)=>mx(l)>0?`<div><span>${esc(l.name)} <span class="meta">(${st?'في الطلب '+mx(l)+' · أخذ منها '+num(l.taken):'في الطلب '+mx(l)})</span></span><input class="tk" data-rt="${i}" type="text" inputmode="decimal" value="0" aria-label="أكياس مرجعة ${esc(l.name)}"></div>`:'').join('')}</div>
  <div class="acts"><button type="button" class="btn ghost" id="rX">رجوع</button><button class="btn">تسجيل الإرجاع</button></div></form>`);
  const back=()=>oView(S.orders.find(y=>y.id===o.id)||o);$('#rX').onclick=back;
  $('#rF').onsubmit=e=>{e.preventDefault();fresh('orders');const z=S.orders.find(y=>y.id===o.id)||o;if(z.paid||z.status>=4){toast('لا يمكن — الطلب مغلق');back();return}
   const L=z.lines.map(l=>Object.assign({},l)),back2=[],got=[];
   for(const i of e.target.querySelectorAll('[data-rt]')){const l=L[+i.dataset.rt],k=num(i.value),m=mx(l);if(k<0||k!==Math.floor(k)||k>m){toast('عدد غير صحيح لـ '+l.name+' — الحد '+m);return}
-   if(k){l.bags-=k;if(st)l.taken=num(l.taken)-k;back2.push(Object.assign({},l,{bags:k}));got.push(l.name+' ×'+k)}}
+   if(k){l.bags-=k;if(st)l.taken=Math.min(num(l.taken),l.bags);back2.push(Object.assign({},l,{bags:k}));got.push(l.name+' ×'+k)}}
   if(!got.length){toast('اكتب عدد الأكياس المرجعة');return}
   if(L.every(l=>l.bags<=0)){toast('أرجع كل البضاعة — استعمل زر «مرتجع» بدل ذلك');return}
   const n=Object.assign({},z,{lines:L.filter(l=>l.bags>0),returns:[...(z.returns||[]),{date:today(),items:got.join('، ')}],log:[...(z.log||[]),{s:z.status,t:stamp()+' (إرجاع: '+got.join('، ')+')'}]});
@@ -508,7 +510,7 @@ function sView(o){const c=cust(o.cust),p=profit(o),b=bal(o),left=bagsOf(o)-taken
  <h3 style="margin:16px 0 6px;font-size:20px">البضاعة المسلّمة للزبون</h3><div class="pays">${(o.takes||[]).map(x=>`<div><span>${dt(x.date)}</span><span>${esc(x.items)}</span></div>`).join('')||'<div class="meta">لم يأخذ شيئاً بعد — الأكياس محجوزة له في المخزن</div>'}</div>
  ${canWrite&&live&&left>0?`<form id="takeF"><p class="meta">كم كيساً يأخذ الآن؟</p><div class="pays">${o.lines.map((l,i)=>l.bags-num(l.taken)>0?`<div><span>${esc(l.name)} <span class="meta">(باقي ${l.bags-num(l.taken)})</span></span><input class="tk" data-tk="${i}" type="text" inputmode="decimal" value="${l.bags-num(l.taken)}" aria-label="أكياس ${esc(l.name)}"></div>`:'').join('')}</div><div class="acts" style="margin:0"><button class="btn ind">تسليم هذه الأكياس للزبون</button></div></form>`:''}
  <div class="note">${(o.log||[]).map(l=>esc(stL(o,l.s))+' — '+dt(l.t)).join(' ← ')}</div>
- <div class="acts">${canWrite&&o.status===0&&!takenB(o)?'<button class="btn ind" id="edO">تعديل الطلب</button>':''}${canWrite&&live&&takenB(o)?'<button class="btn ghost" id="edA">تعديل المبلغ (خصم)</button>':''}${canWrite&&o.status===0&&!takenB(o)&&!paidS(o)?'<button class="btn ghost" data-go="5">إلغاء الطلب</button>':''}${canWrite&&live&&takenB(o)?'<button class="btn ghost" id="rtP">إرجاع جزء من البضاعة</button><button class="btn ghost" data-go="4">مرتجع (أعاد كل البضاعة)</button>':''}${canWrite?'<button class="btn ghost del" id="delO">حذف الطلب</button>':''}<button class="btn ghost cl">إغلاق</button></div>`);
+ <div class="acts">${canWrite&&o.status===0&&!takenB(o)?'<button class="btn ind" id="edO">تعديل الطلب</button>':''}${canWrite&&live&&takenB(o)?'<button class="btn ghost" id="edA">تعديل المبلغ (خصم)</button>':''}${canWrite&&o.status===0&&!takenB(o)&&!paidS(o)?'<button class="btn ghost" data-go="5">إلغاء الطلب</button>':''}${canWrite&&live&&(takenB(o)||paidS(o))?'<button class="btn ghost" id="rtP">إرجاع / تراجع عن جزء</button><button class="btn ghost" data-go="4">'+(takenB(o)?'مرتجع (أعاد كل البضاعة)':'تراجع عن الطلب كله (دفع ولم يأخذ)')+'</button>':''}${canWrite?'<button class="btn ghost del" id="delO">حذف الطلب</button>':''}<button class="btn ghost cl">إغلاق</button></div>`);
  const cur=()=>{fresh('orders');return S.orders.find(y=>y.id===o.id)||o};
  const pf=$('#payF');if(pf)pf.onsubmit=e=>{e.preventDefault();const z=cur(),a=num(pf.amount.value);if(!(a>0)){toast('اكتب مبلغ الدفعة');return}if(a>bal(z)){toast('المبلغ أكبر من الباقي ('+fmt(bal(z))+')');return}
   const n=Object.assign({},z,{payments:[...(z.payments||[]),{id:uid(),date:pf.date.value||today(),amount:a}]});save('orders',n);toast(bal(n)>0?'سُجّلت الدفعة — يبقى '+fmt(bal(n)):'سُجّلت الدفعة — الزبون خالص');sView(n)};
@@ -827,6 +829,7 @@ function vPay(){
 }
 function settle(){const sel=S.orders.filter(o=>o.status===3&&o.pay==='cod'&&!o.paid&&!unpick.has(o.id));if(!sel.length)return;
  const N=payNet(sel),no=(S.payouts||[]).reduce((m,p)=>Math.max(m,num(p.no)),0)+1,av=$('#act')&&$('#act').value.trim();
+ if(av){const a=num(av);if(!(a>0)||!isFinite(a)){toast('المبلغ المستلم غير صحيح');return}const d=Math.abs(a-Math.round(N.n)),G=window._stl=window._stl||{};if(d>Math.max(1000,N.n*0.05)&&!(G.v===a&&Date.now()-G.t<6000)){window._stl={v:a,t:Date.now()};toast('انتبه: المستلم يختلف عن الصافي بـ '+fmt(d)+' — اضغط «تسجيل الاستلام» مرة أخرى للتأكيد');return}}
  const p={id:uid(),no,date:today(),orders:sel.map(o=>o.id),total:Math.round(N.g),fees:Math.round(N.f),comm:N.c,net:Math.round(N.n),actual:av?num(av):Math.round(N.n),slip:($('#slip')&&$('#slip').value.trim())||''};
  save('payouts',p);for(const o of sel)save('orders',Object.assign({},o,{paid:p.id,paidDate:p.date}));toast('تم تسجيل استلام '+fmt(p.actual)+(p.actual!==p.net?' — فرق '+fmt(p.actual-p.net):''))}
 function pyView(p){if(!p)return;const os=S.orders.filter(o=>o.paid===p.id).sort(byNo);
@@ -848,17 +851,17 @@ function rData(se){
  const bs=S.buys.filter(b=>(b.season||'')===se.id),bIds=new Set(bs.map(b=>b.id));
  const mine=l=>bIds.has(l.buy);
  const sum=(a,f)=>a.reduce((s,x)=>s+f(x),0);
- const part=o=>{const L=(o.lines||[]).filter(mine);if(!L.length)return null;const it=items(o),fd=it?num(o.discount)/it:0,fc=it?comm(o)/it:0;
-  const v=L.reduce((s,l)=>s+l.bags*l.pcs*l.price,0),c=L.reduce((s,l)=>s+l.bags*l.pcs*l.cost,0);return{o,L,s:v*(1-fd),c,cm:v*fc,p:v*(1-fd-fc)-c,b:L.reduce((s,l)=>s+l.bags,0)}};
+ const part=o=>{const L=(o.lines||[]).filter(mine);if(!L.length)return null;const it=items(o),fd=it?num(o.discount)/it:0,fc=it?comm(o)/it:0,fx=it?xc(o)/it:0;
+  const v=L.reduce((s,l)=>s+l.bags*l.pcs*l.price,0),c=L.reduce((s,l)=>s+l.bags*l.pcs*l.cost,0);return{o,L,s:v*(1-fd),c,cm:v*fc,x:v*fx,p:v*(1-fd-fc-fx)-c,b:L.reduce((s,l)=>s+l.bags,0)}};
  const P=S.orders.map(part).filter(Boolean),del=P.filter(x=>x.o.status===3||isS(x.o)&&x.o.status<4),road=P.filter(x=>x.o.status<3&&!isS(x.o)),ret=P.filter(x=>x.o.status===4),can=P.filter(x=>x.o.status===5);
  const byM={},byC={};
  for(const x of del){const o=x.o,c=byC[o.cust]||(byC[o.cust]={n:0,s:0,p:0,b:0});c.n++;c.s+=x.s;c.p+=x.p;c.b+=x.b;
-  const it=items(o),fd=it?num(o.discount)/it:0,fc=it?comm(o)/it:0;
+  const it=items(o),fd=it?num(o.discount)/it:0,fc=it?(comm(o)+xc(o))/it:0;
   for(const l of x.L){const m=byM[l.pid]||(byM[l.pid]={pid:l.pid,name:l.name,b:0,pc:0,s:0,c:0});const v=l.bags*l.pcs*l.price;m.b+=l.bags;m.pc+=l.bags*l.pcs;m.s+=v*(1-fd);m.c+=l.bags*l.pcs*l.cost+v*fc}}
  const left=S.products.map(p=>{const L=lots(p).filter(l=>bIds.has(l.buy));return{name:p.name,b:L.reduce((s,l)=>s+num(l.bags),0),v:L.reduce((s,l)=>s+num(l.bags)*num(l.pcs)*num(l.cost),0)}}).filter(x=>x.b>0);
  const buyDzd=sum(bs,bDzd),sales=sum(del,x=>x.s),cg=sum(del,x=>x.c);
  const unp=sum(del,x=>isS(x.o)?(goods(x.o)?bal(x.o)*x.s/goods(x.o):0):(x.o.pay==='cod'&&!x.o.paid?x.s:0));
- return{unp,bs,del,road,ret,can,sales,cg,cm:sum(del,x=>x.cm),pr:sum(del,x=>x.p),byM,byC,left,sum,
+ return{unp,bs,del,road,ret,can,sales,cg,cm:sum(del,x=>x.cm),xs:sum(del,x=>x.x),pr:sum(del,x=>x.p),byM,byC,left,sum,
   buyDzd,buyBags:sum(bs,bagsOf),soldB:sum(del,x=>x.b),roadB:sum(road,x=>x.b),roadPr:sum(road,x=>x.p),
   leftV:left.reduce((s,x)=>s+x.v,0),leftB:left.reduce((s,x)=>s+x.b,0)}}
 const pct=(a,b)=>b?Math.round(a/b*100)+'%':'—';
@@ -881,10 +884,10 @@ function vReport(){const se=curSeason(),R=rData(se),L=seasons();
  ${R.left.length?`<h3 style="font-size:22px;margin:22px 0 8px">بضاعة الموسم التي لم تُبع بعد</h3><div class="scroll"><table class="stack"><thead><tr><th>الموديل</th><th>الأكياس الباقية</th><th>قيمتها بسعر التكلفة</th></tr></thead><tbody>${R.left.map(x=>`<tr><td><b>${esc(x.name)}</b></td><td class="n">${x.b}</td><td class="n">${fmt(x.v)}</td></tr>`).join('')}</tbody></table></div>`:''}
  <h3 style="font-size:22px;margin:22px 0 8px">أفضل الزبائن في هذا الموسم</h3>
  ${C.length?`<div class="scroll"><table class="stack"><thead><tr><th>الزبون</th><th>الولاية</th><th>الطلبات</th><th>الأكياس</th><th>المشتريات</th><th>الربح منه</th></tr></thead><tbody>${C.slice(0,10).map(([id,c])=>`<tr><td><b>${esc(cust(id).name||'زبون محذوف')}</b></td><td>${esc(cust(id).gov||'')}</td><td class="n">${c.n}</td><td class="n">${c.b}</td><td class="n">${fmt(c.s)}</td><td class="n pos"><b>${fmt(c.p)}</b></td></tr>`).join('')}</tbody></table></div>`:'<p class="meta">—</p>'}
- <div class="tot" style="margin-top:18px"><div><span>تكلفة البضاعة المباعة</span><span class="money">${fmt(R.cg)}</span></div><div><span>عمولة شركة التوصيل</span><span class="money">${fmt(R.cm)}</span></div><div><span>مرتجعات / طلبات ملغاة</span><span class="money">${R.ret.length} / ${R.can.length}</span></div></div>`
+ <div class="tot" style="margin-top:18px"><div><span>تكلفة البضاعة المباعة</span><span class="money">${fmt(R.cg)}</span></div><div><span>عمولة شركة التوصيل</span><span class="money">${fmt(R.cm)}</span></div>${Math.round(R.xs)?`<div><span>${R.xs>0?'عجز في مبالغ شركة التوصيل / أجرة قديمة':'زيادة في مبالغ شركة التوصيل'}</span><span class="money">${fmt(Math.abs(R.xs))}</span></div>`:''}<div><span>مرتجعات / طلبات ملغاة</span><span class="money">${R.ret.length} / ${R.can.length}</span></div></div>`
  :`<div class="empty"><h3>لا توجد فواتير إدخال في ${esc(se.name)}</h3>عند تسجيل فاتورة إدخال اختر لها الموسم، فتُحسب كل أكياسها لهذا الموسم مهما كان تاريخ بيعها.</div>`}
  ${cmp.length>1?`<h3 style="font-size:22px;margin:22px 0 8px">مقارنة المواسم</h3><div class="scroll"><table class="stack"><thead><tr><th>الموسم</th><th>رأس المال</th><th>المبيعات</th><th>الربح</th><th>الهامش</th><th>بضاعة باقية</th></tr></thead><tbody>${cmp.map(x=>`<tr ${x.s.id===se.id?'style="font-weight:700"':''}><td>${esc(x.s.name)}</td><td class="n">${fmt(x.r.buyDzd)}</td><td class="n">${fmt(x.r.sales)}</td><td class="n pos">${fmt(x.r.pr)}</td><td class="n">${pct(x.r.pr,x.r.sales)}</td><td class="n">${fmt(x.r.leftV)}</td></tr>`).join('')}</tbody></table></div>`:''}
- <p class="note">كل فاتورة إدخال مربوطة بموسم، وكل كيس يُباع منها يُحسب لذلك الموسم مهما كان تاريخ البيع. الربح = سعر البيع − الخصم − تكلفة البضاعة (اليوان × سعر الصرف + الشحن) − عمولة شركة التوصيل. أجرة التوصيل لا تدخل لأن الزبون يدفعها.</p>`;
+ <p class="note">كل فاتورة إدخال مربوطة بموسم، وكل كيس يُباع منها يُحسب لذلك الموسم مهما كان تاريخ البيع. الربح = سعر البيع − الخصم − تكلفة البضاعة (اليوان × سعر الصرف + الشحن) − عمولة شركة التوصيل − أي عجز في المبلغ المستلم منها. أجرة التوصيل لا تدخل لأن الزبون يدفعها.</p>`;
 }
 function sForm(){let L=seasons().map(s=>Object.assign({},s)),cur=curId();
  const draw=()=>{open(`<h2>المواسم</h2><p class="meta">اكتب اسم كل موسم، مثلاً «شتاء 2026-2027» أو «صيف 2027» أو «رمضان والعيد». الموسم الحالي يُختار تلقائياً في فواتير الإدخال الجديدة.</p>
@@ -900,7 +903,7 @@ function sForm(){let L=seasons().map(s=>Object.assign({},s)),cur=curId();
 function repHtml(){const se=curSeason(),R=rData(se),s=S.settings,M=Object.values(R.byM).sort((a,b)=>(b.s-b.c)-(a.s-a.c)),n=v=>Math.round(v).toLocaleString('en-US');
  return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>تقرير ${esc(se.name)}</title><style>body{font:14px/1.6 Tahoma,Arial,sans-serif;margin:24px;color:#000}h1{font-size:22px;margin:0 0 4px}h2{font-size:17px;margin:20px 0 6px}table{width:100%;border-collapse:collapse}th,td{border:1px solid #000;padding:5px 8px;text-align:right}th{background:#eee}td.n{text-align:left}button{font:inherit;padding:8px 18px;margin-bottom:12px}tr{break-inside:avoid}@page{size:A4;margin:10mm}@media print{button{display:none}body{margin:0}}</style></head><body><button onclick="print()">طباعة</button>
 <h1>${esc(s.name)} — تقرير ${esc(se.name)}</h1>
-<table><tr><th>رأس مال الموسم (${R.bs.length} فاتورة · ${R.buyBags} كيس)</th><td class="n">${n(R.buyDzd)} دج</td></tr><tr><th>مبيعات واصلة (${R.del.length} طلب · ${R.soldB} كيس)</th><td class="n">${n(R.sales)} دج</td></tr><tr><th>تكلفة البضاعة المباعة</th><td class="n">${n(R.cg)} دج</td></tr><tr><th>عمولة شركة التوصيل</th><td class="n">${n(R.cm)} دج</td></tr><tr><th>صافي الربح</th><td class="n"><b>${n(R.pr)} دج</b> (${pct(R.pr,R.sales)})</td></tr><tr><th>أكياس في الطريق</th><td class="n">${R.roadB}</td></tr><tr><th>بضاعة باقية</th><td class="n">${R.leftB} كيس — ${n(R.leftV)} دج</td></tr></table>
+<table><tr><th>رأس مال الموسم (${R.bs.length} فاتورة · ${R.buyBags} كيس)</th><td class="n">${n(R.buyDzd)} دج</td></tr><tr><th>مبيعات واصلة (${R.del.length} طلب · ${R.soldB} كيس)</th><td class="n">${n(R.sales)} دج</td></tr><tr><th>تكلفة البضاعة المباعة</th><td class="n">${n(R.cg)} دج</td></tr><tr><th>عمولة شركة التوصيل</th><td class="n">${n(R.cm)} دج</td></tr>${Math.round(R.xs)?`<tr><th>${R.xs>0?'عجز في مبالغ شركة التوصيل / أجرة قديمة':'زيادة في مبالغ شركة التوصيل'}</th><td class="n">${n(Math.abs(R.xs))} دج</td></tr>`:''}<tr><th>صافي الربح</th><td class="n"><b>${n(R.pr)} دج</b> (${pct(R.pr,R.sales)})</td></tr><tr><th>أكياس في الطريق</th><td class="n">${R.roadB}</td></tr><tr><th>بضاعة باقية</th><td class="n">${R.leftB} كيس — ${n(R.leftV)} دج</td></tr></table>
 <h2>الربح حسب الموديل</h2><table><tr><th>الموديل</th><th>أكياس</th><th>قطع</th><th>المبيعات</th><th>التكلفة والعمولة</th><th>الربح</th></tr>${M.map(m=>`<tr><td>${esc(m.name)}</td><td class="n">${m.b}</td><td class="n">${m.pc}</td><td class="n">${n(m.s)}</td><td class="n">${n(m.c)}</td><td class="n">${n(m.s-m.c)}</td></tr>`).join('')}</table></body></html>`}
 async function dlRep(){try{dls=dls||await claude.use('downloads')}catch(e){dls=null}
  if(!dls){printWin(repHtml());return}
