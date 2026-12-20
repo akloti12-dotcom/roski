@@ -205,6 +205,7 @@ const pdif=o=>{if(!o.paid)return 0;const p=(S.payouts||[]).find(x=>x.id===o.paid
 const xc=o=>(o.feeOn==='us'?num(o.fee):0)-pdif(o);
 const profit=o=>items(o)-num(o.discount)-cost(o)-comm(o)-xc(o);
 /* landed cost of one piece in dinar: yuan × rate + bag shipping shared over the bag */
+const lotSold=(b,l)=>S.orders.filter(o=>o.status<4).reduce((a,o)=>a+(o.lines||[]).filter(q=>q.lot===l.lot).reduce((c,q)=>c+num(q.bags),0),0);
 const landed=(yuan,rate,ship,pcs)=>num(yuan)*num(rate)+(num(pcs)?num(ship)/num(pcs):0);
 const lots=p=>!p?[]:Array.isArray(p.lots)?p.lots:(num(p.stock)>0?[{id:'L0',buy:'',no:'',date:'',pcs:num(p.pcs),bags:num(p.stock),cost:num(p.cost)}]:[]);
 const bagsIn=p=>lots(p).reduce((s,l)=>s+num(l.bags),0);
@@ -383,6 +384,8 @@ function bForm(){
   if(!lines.length){toast('أضف موديلاً واحداً على الأقل');return}if(lines.some(l=>!num(l.pcs))){toast('اكتب عدد القطع في الكيس لكل سطر');return}if(lines.some(l=>!dec(l.yuan))){toast('اكتب سعر القطعة باليوان لكل سطر');return}if(lines.some(l=>!(l.sell!=null&&String(l.sell).trim()!==''?num(l.sell):num((prod(l.pid)||{}).sell)))){toast('اكتب سعر البيع لكل موديل — يظهر تلقائياً في طلب البيع');return}if(lines.some(l=>num(l.bags)!==Math.floor(num(l.bags)))){toast('عدد الأكياس يجب أن يكون عدداً صحيحاً');return}
   const rt=dec(d.rate);if(!(rt>0)){toast('اكتب سعر الصرف');return}if((rt<10||rt>100)&&!F.dataset.rok){F.dataset.rok=1;toast('سعر الصرف '+rf(rt)+' دج غير معتاد — تأكّد منه ثم اضغط حفظ مرة أخرى');return}
   const no=S.buys.reduce((m,b)=>Math.max(m,num(b.no)),0)+1,spb=num(d.shipTotal)/lines.reduce((s,l)=>s+num(l.bags),0),id=uid();
+  {const bad=lines.filter(l=>{const c=landed(dec(l.yuan),rt,spb,l.pcs),sp=l.sell!=null&&String(l.sell).trim()!==''?num(l.sell):num((prod(l.pid)||{}).sell);return sp<c}),key=JSON.stringify([d.rate,d.shipTotal,lines.map(l=>[l.bags,l.pcs,l.yuan,l.sell])]);
+   if(bad.length&&F.dataset.lok!==key){F.dataset.lok=key;toast('انتبه: سعر البيع أقل من تكلفة القطعة في '+bad.map(l=>(prod(l.pid)||{}).name).join('، ')+' — تأكّد من عدد الأكياس والشحن، أو اضغط حفظ مرة أخرى');return}}
   const b={id,no,season:d.season||curId(),date:d.date||today(),supplier:d.supplier,rate:dec(d.rate),ship:spb,shipTotal:num(d.shipTotal),
    lines:lines.map(l=>{const p=prod(l.pid);return{pid:p.id,lot:uid(),name:p.name,bags:num(l.bags),pcs:num(l.pcs),yuan:dec(l.yuan),cost:landed(dec(l.yuan),dec(d.rate),spb,l.pcs),sell:l.sell!=null&&String(l.sell).trim()!==''?num(l.sell):num(p.sell)}})};
   const by={};for(const l of b.lines)(by[l.pid]=by[l.pid]||[]).push(l);
@@ -391,15 +394,25 @@ function bForm(){
   save('buys',b);if(canWrite)save('settings',Object.assign({},S.settings,{rate:b.rate,seasons:seasons(),curSeason:S.settings.curSeason||curId()}));bd=null;close();toast('تم إدخال '+bagsOf(b)+' كيس للمخزون');view='buys';setTab()};
 }
 function beForm(b){const P=x=>esc(String(x).replace('.',','));
- open(`<h2>تعديل فاتورة #${esc(b.no)}</h2><p class="meta">تتغيّر تكلفة الأكياس الباقية في المخزون وتقرير الموسم. الطلبات التي بيعت من قبل تحتفظ بتكلفتها القديمة.</p><form id="beF"><div class="f">
+ open(`<h2>تعديل فاتورة #${esc(b.no)}</h2><p class="meta">تتغيّر تكلفة الأكياس الباقية في المخزون وتقرير الموسم. الطلبات التي بيعت من قبل تحتفظ بتكلفتها القديمة. إذا صحّحت عدد الأكياس يتغيّر المخزون بالفرق، ويُعاد توزيع الشحن على الأكياس.</p><form id="beF"><div class="f">
  <label>سعر الصرف (دج لكل 1 ¥)<input name="rate" type="text" inputmode="decimal" value="${P(b.rate)}"></label><label>تكلفة الشحن الكلية (دج)<input name="shipTotal" type="text" inputmode="decimal" value="${esc(Math.round(num(b.shipTotal??bagsOf(b)*num(b.ship))))}"></label></div>
- <div class="lb2">${b.lines.map((l,i)=>`<div class="ln bl"><b>${esc(l.name)}</b> <span class="meta">${l.bags} كيس × ${l.pcs} قطعة</span><div class="g4"><label>سعر الشراء (¥ للقطعة)<input data-y="${i}" type="text" inputmode="decimal" value="${P(l.yuan)}"></label><label>سعر البيع (دج للقطعة)<input data-s="${i}" type="text" inputmode="decimal" value="${esc(l.sell??'')}"></label></div></div>`).join('')}</div>
+ <div class="lb2">${b.lines.map((l,i)=>{const sd=lotSold(b,l);return `<div class="ln bl"><b>${esc(l.name)}</b>${sd?` <span class="meta">(بيع منها ${sd} كيس)</span>`:''}<div class="g4"><label>عدد الأكياس<input data-eb="${i}" type="text" inputmode="decimal" value="${esc(l.bags)}"></label><label>القطع في الكيس<input data-ep="${i}" type="text" inputmode="decimal" value="${esc(l.pcs)}" ${sd?'disabled title="بيع من هذه الأكياس — لا يتغيّر عدد القطع"':''}></label><label>سعر الشراء (¥ للقطعة)<input data-y="${i}" type="text" inputmode="decimal" value="${P(l.yuan)}"></label><label>سعر البيع (دج للقطعة)<input data-s="${i}" type="text" inputmode="decimal" value="${esc(l.sell??'')}"></label></div></div>`}).join('')}</div>
  <div class="acts"><button type="button" class="btn ghost" id="beX">رجوع</button><button class="btn">حفظ التعديل</button></div></form>`);
  $('#beX').onclick=()=>bView(S.buys.find(y=>y.id===b.id)||b);
  $('#beF').onsubmit=e=>{e.preventDefault();const F=e.target,z=S.buys.find(y=>y.id===b.id)||b,rt=dec(F.rate.value),st=num(F.shipTotal.value);if(!(rt>0)){toast('اكتب سعر الصرف');return}if((rt<10||rt>100)&&!F.dataset.rok){F.dataset.rok=1;toast('سعر الصرف '+rf(rt)+' غير معتاد — اضغط حفظ مرة أخرى للتأكيد');return}
-  const spb=bagsOf(z)?st/bagsOf(z):0,L=z.lines.map((l,i)=>{const y=dec(F.querySelector(`[data-y="${i}"]`).value)||num(l.yuan),sv=F.querySelector(`[data-s="${i}"]`).value.trim();return Object.assign({},l,{yuan:y,cost:landed(y,rt,spb,l.pcs),sell:sv!==''?num(sv):l.sell})});
+  fresh('orders');fresh('products');const nb=[],np=[];
+  for(let i=0;i<z.lines.length;i++){const l=z.lines[i],bv=num(F.querySelector(`[data-eb="${i}"]`).value),pv=num(F.querySelector(`[data-ep="${i}"]`).value),sd=lotSold(z,l);
+   if(!(bv>0)||bv!==Math.floor(bv)){toast('عدد الأكياس لـ '+l.name+' يجب أن يكون عدداً صحيحاً (1 أو أكثر)');return}
+   if(bv<sd){toast(l.name+': بيع منها '+sd+' كيس — لا يمكن أن يكون العدد أقل من '+sd);return}
+   if(!(pv>0)){toast('اكتب عدد القطع في الكيس لـ '+l.name);return}nb.push(bv);np.push(sd?num(l.pcs):pv)}
+  const TB=nb.reduce((a,c)=>a+c,0),spb=TB?st/TB:0,L=z.lines.map((l,i)=>{const y=dec(F.querySelector(`[data-y="${i}"]`).value)||num(l.yuan),sv=F.querySelector(`[data-s="${i}"]`).value.trim();return Object.assign({},l,{bags:nb[i],pcs:np[i],yuan:y,cost:landed(y,rt,spb,np[i]),sell:sv!==''?num(sv):l.sell})});
+  const bad=L.filter(l=>num(l.sell)&&num(l.sell)<l.cost);if(bad.length&&F.dataset.lok!==JSON.stringify(L.map(l=>[l.bags,l.cost,l.sell]))){F.dataset.lok=JSON.stringify(L.map(l=>[l.bags,l.cost,l.sell]));toast('انتبه: سعر البيع أقل من التكلفة في '+bad.map(l=>l.name+' (التكلفة '+fmt(l.cost)+')').join('، ')+' — تأكّد من عدد الأكياس والشحن، أو اضغط حفظ مرة أخرى');return}
   const n=Object.assign({},z,{rate:rt,ship:spb,shipTotal:st,lines:L});
-  for(const p of S.products){const ls=lots(p);if(!ls.some(x=>x.buy===z.id))continue;const N=ls.map(x=>{const m=L.find(l=>l.lot===x.id);return m?Object.assign({},x,{cost:m.cost,sell:m.sell}):x});save('products',Object.assign({},p,{lots:N}))}
+  for(const p of S.products){const ls=lots(p);if(!L.some(l=>l.pid===p.id))continue;let N=ls.map(x=>Object.assign({},x));
+   for(const l of L.filter(l=>l.pid===p.id)){const o=z.lines.find(q=>q.lot===l.lot),d=l.bags-num(o.bags);let x=N.find(q=>q.id===l.lot);
+    if(!x&&(d>0||l.bags-lotSold(z,o)>0)){x={id:l.lot,buy:z.id,no:z.no,date:z.date,pcs:l.pcs,bags:0,cost:l.cost};N.push(x)}
+    if(x){x.bags=num(x.bags)+d;x.cost=l.cost;x.sell=l.sell;x.pcs=l.pcs}}
+   N=N.filter(x=>num(x.bags)>0);save('products',Object.assign({},p,{lots:N,stock:N.reduce((a,x)=>a+num(x.bags),0)}))}
   save('buys',n);toast('تم تعديل الفاتورة');bView(n)}}
 function bView(b){if(!b)return;open(`<h2>فاتورة إدخال #${esc(b.no)}</h2><label class="meta" style="display:flex;gap:8px;align-items:center;margin-bottom:8px">الموسم<select id="bs" ${canWrite?'':'disabled'} style="width:auto">${b.season?'':'<option value="">بدون موسم</option>'}${seasons().map(x=>`<option value="${esc(x.id)}" ${x.id===b.season?'selected':''}>${esc(x.name)}</option>`).join('')}</select></label><p class="meta">${dt(b.date)} · ${esc(b.supplier||'بدون مورد')} · سعر الصرف 1 ¥ = ${rf(b.rate)} دج · شحن الكيس ${fmt(b.ship)}</p>
  <div class="scroll"><table class="stack"><thead><tr><th>الموديل</th><th>أكياس</th><th>قطع/كيس</th><th>القطعة ¥</th><th>تكلفة القطعة دج</th><th>المجموع دج</th></tr></thead><tbody>${b.lines.map(l=>`<tr><td>${esc(l.name)}</td><td class="n">${l.bags}</td><td class="n">${l.pcs}</td><td class="n">${fy(l.yuan)}</td><td class="n">${fmt(l.cost)}</td><td class="n">${fmt(l.bags*l.pcs*l.cost)}</td></tr>`).join('')}</tbody></table></div>
@@ -456,6 +469,8 @@ function oForm(){
   if(d.lines.some(l=>!opt(l.k))){toast('اختر الموديل والشحنة لكل سطر');return}
   const need={};for(const l of d.lines)need[l.k]=(need[l.k]||0)+num(l.bags);
   const short=Object.keys(need).find(k=>num(opt(k).l.bags)<need[k]);if(short){toast('المخزون غير كافٍ: '+opt(short).p.name+' — المتوفر '+num(opt(short).l.bags)+' كيس فقط');return}if(d.lines.some(l=>num(l.bags)<=0)){toast('عدد الأكياس يجب أن يكون 1 أو أكثر');return}if(d.lines.some(l=>lp(l,opt(l.k))<=0)){toast('اكتب سعر القطعة لكل موديل');return}if(num(d.discount)>items(o)){toast('الخصم أكبر من قيمة البضاعة');return}if(num(d.discount)<0){toast('الخصم لا يكون بالسالب');return}
+  {const ls=d.lines.filter(l=>lp(l,opt(l.k))<num(opt(l.k).l.cost)),g=items(o)-num(d.discount)-cost(o)-(d.pay==='cod'?(items(o)-num(d.discount))*num(S.settings.comm)/10000:0),key=JSON.stringify([d.lines,d.discount]);
+   if((ls.length||g<0)&&F.dataset.lok!==key){F.dataset.lok=key;toast('انتبه: تبيع بخسارة'+(ls.length?' — '+ls.map(l=>opt(l.k).p.name+' سعر القطعة '+fmt(lp(l,opt(l.k)))+' والتكلفة '+fmt(opt(l.k).l.cost)).join('، '):' (الخصم أكبر من الربح)')+' — اضغط حفظ مرة أخرى للتأكيد');return}}
   if(st&&!d.edit&&d.pay==='inst'&&num(d.first)<0){toast('الدفعة الأولى لا تكون بالسالب');return}
   if(st&&!d.edit&&d.pay==='inst'&&num(d.first)>due(o)){toast('الدفعة الأولى أكبر من الإجمالي');return}
   const no=S.orders.reduce((m,x)=>Math.max(m,num(x.no)),1000)+1;
