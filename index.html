@@ -829,7 +829,7 @@ function vPay(){
 }
 function settle(){const sel=S.orders.filter(o=>o.status===3&&o.pay==='cod'&&!o.paid&&!unpick.has(o.id));if(!sel.length)return;
  const N=payNet(sel),no=(S.payouts||[]).reduce((m,p)=>Math.max(m,num(p.no)),0)+1,av=$('#act')&&$('#act').value.trim();
- if(av){const a=num(av);if(!(a>0)||!isFinite(a)){toast('المبلغ المستلم غير صحيح');return}const d=Math.abs(a-Math.round(N.n)),G=window._stl=window._stl||{};if(d>Math.max(1000,N.n*0.05)&&!(G.v===a&&Date.now()-G.t<6000)){window._stl={v:a,t:Date.now()};toast('انتبه: المستلم يختلف عن الصافي بـ '+fmt(d)+' — اضغط «تسجيل الاستلام» مرة أخرى للتأكيد');return}}
+ if(av){const a=num(av);if(!(a>0)||!isFinite(a)){toast('المبلغ المستلم غير صحيح');return}const d=Math.abs(a-Math.round(N.n)),G=window._stl=window._stl||{};if(d>Math.max(1000,N.n*0.3)&&!(G.v===a&&Date.now()-G.t<6000)){window._stl={v:a,t:Date.now()};toast('انتبه: المستلم يختلف عن الصافي بـ '+fmt(d)+' — اضغط «تسجيل الاستلام» مرة أخرى للتأكيد');return}}
  const p={id:uid(),no,date:today(),orders:sel.map(o=>o.id),total:Math.round(N.g),fees:Math.round(N.f),comm:N.c,net:Math.round(N.n),actual:av?num(av):Math.round(N.n),slip:($('#slip')&&$('#slip').value.trim())||''};
  save('payouts',p);for(const o of sel)save('orders',Object.assign({},o,{paid:p.id,paidDate:p.date}));toast('تم تسجيل استلام '+fmt(p.actual)+(p.actual!==p.net?' — فرق '+fmt(p.actual-p.net):''))}
 function pyView(p){if(!p)return;const os=S.orders.filter(o=>o.paid===p.id).sort(byNo);
