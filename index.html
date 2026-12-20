@@ -510,7 +510,7 @@ function sView(o){const c=cust(o.cust),p=profit(o),b=bal(o),left=bagsOf(o)-taken
  <h3 style="margin:16px 0 6px;font-size:20px">البضاعة المسلّمة للزبون</h3><div class="pays">${(o.takes||[]).map(x=>`<div><span>${dt(x.date)}</span><span>${esc(x.items)}</span></div>`).join('')||'<div class="meta">لم يأخذ شيئاً بعد — الأكياس محجوزة له في المخزن</div>'}</div>
  ${canWrite&&live&&left>0?`<form id="takeF"><p class="meta">كم كيساً يأخذ الآن؟</p><div class="pays">${o.lines.map((l,i)=>l.bags-num(l.taken)>0?`<div><span>${esc(l.name)} <span class="meta">(باقي ${l.bags-num(l.taken)})</span></span><input class="tk" data-tk="${i}" type="text" inputmode="decimal" value="${l.bags-num(l.taken)}" aria-label="أكياس ${esc(l.name)}"></div>`:'').join('')}</div><div class="acts" style="margin:0"><button class="btn ind">تسليم هذه الأكياس للزبون</button></div></form>`:''}
  <div class="note">${(o.log||[]).map(l=>esc(stL(o,l.s))+' — '+dt(l.t)).join(' ← ')}</div>
- <div class="acts">${canWrite&&o.status===0&&!takenB(o)?'<button class="btn ind" id="edO">تعديل الطلب</button>':''}${canWrite&&live&&takenB(o)?'<button class="btn ghost" id="edA">تعديل المبلغ (خصم)</button>':''}${canWrite&&o.status===0&&!takenB(o)&&!paidS(o)?'<button class="btn ghost" data-go="5">إلغاء الطلب</button>':''}${canWrite&&live&&(takenB(o)||paidS(o))?'<button class="btn ghost" id="rtP">إرجاع / تراجع عن جزء</button><button class="btn ghost" data-go="4">'+(takenB(o)?'مرتجع (أعاد كل البضاعة)':'تراجع عن الطلب كله (دفع ولم يأخذ)')+'</button>':''}${canWrite?'<button class="btn ghost del" id="delO">حذف الطلب</button>':''}<button class="btn ghost cl">إغلاق</button></div>`);
+ <div class="acts"><button class="btn" id="rcS">طباعة الوصل (مشاركة)</button><button class="btn ghost" id="rcP">الوصل PDF</button>${canWrite&&o.status===0&&!takenB(o)?'<button class="btn ind" id="edO">تعديل الطلب</button>':''}${canWrite&&live&&takenB(o)?'<button class="btn ghost" id="edA">تعديل المبلغ (خصم)</button>':''}${canWrite&&o.status===0&&!takenB(o)&&!paidS(o)?'<button class="btn ghost" data-go="5">إلغاء الطلب</button>':''}${canWrite&&live&&(takenB(o)||paidS(o))?'<button class="btn ghost" id="rtP">إرجاع / تراجع عن جزء</button><button class="btn ghost" data-go="4">'+(takenB(o)?'مرتجع (أعاد كل البضاعة)':'تراجع عن الطلب كله (دفع ولم يأخذ)')+'</button>':''}${canWrite?'<button class="btn ghost del" id="delO">حذف الطلب</button>':''}<button class="btn ghost cl">إغلاق</button></div>`);
  const cur=()=>{fresh('orders');return S.orders.find(y=>y.id===o.id)||o};
  const pf=$('#payF');if(pf)pf.onsubmit=e=>{e.preventDefault();const z=cur(),a=num(pf.amount.value);if(!(a>0)){toast('اكتب مبلغ الدفعة');return}if(a>bal(z)){toast('المبلغ أكبر من الباقي ('+fmt(bal(z))+')');return}
   const n=Object.assign({},z,{payments:[...(z.payments||[]),{id:uid(),date:pf.date.value||today(),amount:a}]});save('orders',n);toast(bal(n)>0?'سُجّلت الدفعة — يبقى '+fmt(bal(n)):'سُجّلت الدفعة — الزبون خالص');sView(n)};
@@ -525,6 +525,7 @@ function sView(o){const c=cust(o.cust),p=profit(o),b=bal(o),left=bagsOf(o)-taken
   stock(z,1);const n=Object.assign({},z,{status:ns,log:[...(z.log||[]),{s:ns,t:stamp()}]});save('orders',n);toast((ns===5?'أُلغي الطلب':'سُجّل كمرتجع')+' — وأُعيدت الأكياس للمخزون'+(ns===4&&paidS(z)?' · أعد للزبون '+fmt(paidS(z)):''));sView(n)});
  const eo=$('#edO');if(eo)eo.onclick=()=>{const z=cur();if(z.status!==0||takenB(z)){toast('أخذ الزبون جزءاً من البضاعة — لا يمكن التعديل');sView(z);return}
   close();draft={mode:'store',first:'',takeAll:false,edit:{id:z.id,no:z.no,lines:(z.lines||[]).map(l=>Object.assign({},l))},cust:z.cust,lines:(z.lines||[]).map(l=>({k:l.pid+'|'+l.lot,bags:String(l.bags),price:String(l.price)})),parcels:'0',color:'',discount:String(num(z.discount)),pay:z.pay,feeOn:'customer',fee:'0',autoFee:false,notes:z.notes||''};oForm()};
+ $('#rcS').onclick=()=>rcShare(cur());$('#rcP').onclick=()=>rcPdf(cur());
  const ea=$('#edA');if(ea)ea.onclick=()=>aForm(cur());
  const x=$('#delO');if(x)confirm2(x,()=>{const z=cur();if(z.status<4&&(takenB(z)||paidS(z))){toast('أخذ الزبون بضاعة أو دفع مالاً — سجّله «مرتجع» بدل الحذف');return}if(z.status<4)stock(z,1);del('orders',z.id);close()});
 }
@@ -724,6 +725,44 @@ function lkOff(){LK.set({});toast('أُوقف القفل');render(true)}
 if(isLocked())lock();
 
 /* ---------- picking: 10x15 cm thermal labels ---------- */
+/* ---------- store-sale receipt: 80 mm roll (576 dots wide) ---------- */
+function rcCanvas(o){const s=S.settings,c=cust(o.cust),W=576,M=14,CW=W-2*M,n=v=>Math.round(num(v)).toLocaleString('en-US');
+ const cv=document.createElement('canvas');cv.width=W;cv.height=4000;let x=cv.getContext('2d'),y=M;
+ const font=(w,sz)=>x.font=`${w} ${sz}px ${FONT}`;
+ const txt=(t,X,Y,o={})=>{font(o.w||400,o.sz||24);x.fillStyle='#000';x.direction=o.ltr?'ltr':'rtl';x.textAlign=o.al||'right';x.textBaseline='top';x.fillText(String(t??''),X,Y)};
+ const wrap=(t,w,sz,b)=>{font(b?700:400,sz);const out=[];let line='';for(const word of String(t??'').split(/\s+/)){const tr=line?line+' '+word:word;if(x.measureText(tr).width<=w||!line)line=tr;else{out.push(line);line=word}}out.push(line);return out};
+ const row=(a,b,o={})=>{const sz=o.sz||24;txt(a,W-M,y,{sz,w:o.w});txt(b,M,y,{sz,w:o.w||700,al:'left',ltr:1});y+=sz+12};
+ const hl=d=>{x.fillStyle='#000';if(d){for(let i=M;i<W-M;i+=14)x.fillRect(i,y,8,2)}else x.fillRect(M,y,CW,3);y+=12};
+ x.fillStyle='#fff';x.fillRect(0,0,W,cv.height);
+ wrap(s.name||'ROSKI',CW,40,1).forEach(t=>{txt(t,W/2,y,{al:'center',w:700,sz:40});y+=50});
+ if(s.phone){txt(s.phone,W/2,y,{al:'center',sz:26,w:700,ltr:1});y+=36}
+ hl();txt('وصل بيع رقم '+o.no,W-M,y,{w:700,sz:30});txt(o.date||'',M,y+4,{al:'left',ltr:1,sz:24});y+=44;
+ if(o.status===4||o.status===5){txt(o.status===4?'— طلب مرتجع —':'— طلب ملغى —',W/2,y,{al:'center',w:700,sz:28});y+=40}
+ wrap('الزبون: '+(c.name||''),CW,26,1).forEach(t=>{txt(t,W-M,y,{w:700,sz:26});y+=34});
+ if(c.phone){txt(c.phone,W-M,y,{ltr:1,sz:24});y+=34}
+ hl();
+ for(const l of o.lines||[]){wrap(l.name+(l.sizes?' · '+l.sizes:''),CW,26,1).forEach(t=>{txt(t,W-M,y,{w:700,sz:26});y+=34});
+  row(num(l.bags)+' كيس × '+num(l.pcs)+' قطعة × '+n(l.price)+' دج',n(num(l.bags)*num(l.pcs)*num(l.price)),{sz:22,w:400});
+  if(o.status<4&&num(l.taken)<num(l.bags)){txt('أخذ منها '+num(l.taken)+' · باقي له '+(num(l.bags)-num(l.taken))+' كيس',W-M,y,{sz:20});y+=30}
+  hl(1)}
+ row('البضاعة',n(items(o)));if(num(o.discount))row('خصم','- '+n(o.discount));
+ hl();row('الإجمالي',n(due(o))+' دج',{sz:34,w:700});hl();
+ const P=o.payments||[];if(P.length){txt('الدفعات',W-M,y,{w:700,sz:24});y+=34;for(const p of P)row((p.date||'')+(num(p.amount)<0?' · أُعيد للزبون':''),n(p.amount),{sz:22,w:400});hl(1)}
+ row('المدفوع',n(paidS(o)));
+ const b=bal(o),ow=Math.round(o.status>=4?paidS(o):Math.max(0,paidS(o)-due(o)));
+ if(b>0)row('الباقي عليه',n(b)+' دج',{sz:34,w:700});else if(ow>0)row('للزبون عند المستودع',n(ow)+' دج',{sz:28,w:700});else if(o.status<4){txt('خالص ✓',W/2,y,{al:'center',w:700,sz:34});y+=46}
+ const tb=bagsOf(o),tk=takenB(o);if(o.status<4&&tb){hl();wrap('الأكياس: أخذ '+tk+' من '+tb+(tb-tk>0?' · باقي له '+(tb-tk)+' كيس في المستودع':' · أخذ كل البضاعة'),CW,22,1).forEach(t=>{txt(t,W-M,y,{sz:22,w:700});y+=32})}
+ hl(1);txt('شكراً لتعاملكم معنا',W/2,y,{al:'center',sz:22});y+=32;txt('طُبع '+today()+' '+new Date().toTimeString().slice(0,5),W/2,y,{al:'center',sz:18});y+=28+M;
+ const c2=document.createElement('canvas');c2.width=W;c2.height=y;c2.getContext('2d').drawImage(cv,0,0);return c2}
+const rcName=(o,e)=>'وصل-'+o.no+'.'+e;
+function dataBlob(u){const [h,b]=u.split(','),bin=atob(b),a=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)a[i]=bin.charCodeAt(i);return new Blob([a],{type:h.slice(5,h.indexOf(';'))})}
+async function rcSave(name,blob){if(!await saveFile(name,blob)){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000)}}
+async function rcShare(o){if(!o)return;const cv=rcCanvas(o),f=new File([dataBlob(cv.toDataURL('image/png'))],rcName(o,'png'),{type:'image/png'});
+ let can=false;try{can=!!(navigator.canShare&&navigator.share&&navigator.canShare({files:[f]}))}catch(e){}
+ if(can){try{await navigator.share({files:[f],title:'وصل '+o.no});return}catch(e){if(e&&e.name==='AbortError')return}}
+ await rcSave(f.name,f);toast('حُفظت صورة الوصل')}
+async function rcPdf(o){if(!o)return;const cv=rcCanvas(o),j=new Uint8Array(await dataBlob(cv.toDataURL('image/jpeg',0.95)).arrayBuffer()),PW=226.77;
+ await rcSave(rcName(o,'pdf'),pdfFrom([j],cv.width,cv.height,PW,Math.round(PW*cv.height/cv.width*100)/100));toast('وصل عرض 80 مم — اطبعه على طابعة الوصولات')}
 async function pickPages(){
  try{await Promise.all(['400','700'].map(w=>document.fonts.load(w+' 24px "IBM Plex Sans Arabic"','قائمة')))}catch(e){}
  const D=pickData(),s=S.settings,W=800,H=1200,M=34,CW=W-2*M,pages=[];let cv,x;
