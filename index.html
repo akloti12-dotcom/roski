@@ -645,7 +645,7 @@ async function listPages(){
  const font=(w,sz)=>x.font=`${w} ${sz}px ${FONT}`;
  const txt=(t,X,Y,o={})=>{font(o.w||400,o.sz||24);x.fillStyle=o.c||'#000';x.direction=o.ltr?'ltr':'rtl';x.textAlign=o.al||'right';x.textBaseline='top';x.fillText(String(t??''),X,Y)};
  const cut=(t,w,sz,b)=>{font(b?700:400,sz);t=String(t??'');if(x.measureText(t).width<=w)return t;while(t.length>1&&x.measureText(t+'…').width>w)t=t.slice(0,-1);return t+'…'};
- const par=L.reduce((a,o)=>a+num(o.parcels||1),0),nr=L.filter(o=>o.status===4).length,tot=L.reduce((a,o)=>a+col(o),0);
+ const par=L.reduce((a,o)=>a+num(o.parcels||1),0),nr=L.filter(o=>o.status===4).length;
  const page=(pi,tp)=>{const cv=document.createElement('canvas');cv.width=W;cv.height=H;x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,W,H);pages.push(cv);y=M;
   txt(s.name||'ROSKI',W-M,y,{w:700,sz:34});if(s.phone)txt(s.phone,M,y+4,{ltr:1,al:'left',sz:28,w:700});y+=46;
   txt('قائمة التسليم لشركة التوصيل'+(s.courier?' — '+s.courier:''),W-M,y,{w:700,sz:24});y+=36;
@@ -670,7 +670,6 @@ async function listPages(){
  y+=8;x.strokeStyle='#000';x.lineWidth=4;x.strokeRect(M,y,CW,150);
  txt('عدد الطلبات: '+L.length+(nr?' (منها '+nr+' مرتجع)':''),W-M-16,y+12,{w:700,sz:28});
  txt('عدد الطرود: '+par,W-M-16,y+56,{w:700,sz:28});txt(pkSum(L),W-M-16,y+100,{sz:22});
- txt('المجموع للتحصيل',M+16,y+14,{al:'left',sz:22});txt(Math.round(tot).toLocaleString('en-US')+' دج',M+16,y+48,{al:'left',w:700,sz:36,ltr:1});
  y+=150+90;x.lineWidth=2;
  for(const [lab,X0] of [['توقيع المستودع',W-M-330],['توقيع مستلم شركة التوصيل',M]]){x.beginPath();x.moveTo(X0,y);x.lineTo(X0+330,y);x.stroke();txt(lab,X0+165,y+10,{al:'center',sz:22})}
  return pages}
