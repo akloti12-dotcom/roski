@@ -55,5 +55,11 @@ function run(P,season,L){const D=load();if(D.buys.some(b=>b.imp===P.mark)){show(
  catch(e){localStorage.setItem('wh_products',JSON.stringify(D.products));localStorage.setItem('wh_buys',JSON.stringify(D.buys));localStorage.setItem('wh_settings',JSON.stringify(D.settings));$('#m').innerHTML='<div class="w er">الذاكرة ممتلئة — ما دخلت والو، وبياناتك كيما كانت.</div>';return}
  const c=load(),ok=c.buys.some(x=>x.imp===P.mark)&&c.products.length===PR.length;
  $('#m').innerHTML=ok?`<div class="w ok">✅ تم إدخال فاتورة رقم ${no}: ${P.rows.length*B} كرتون (${P.rows.length*B*N} قطعة).</div><a class="b" href="./">افتح التطبيق</a>`:'<div class="w er">صار مشكل في الحفظ. ما تديرش والو وقولّي.</div>'}
-pick();
+function fromHash(){const m=/^#d=(.+)$/.exec(location.hash);if(!m)return false;let z;try{z=JSON.parse(decodeURIComponent(m[1]))}catch(e){pick('<div class="w er">الرابط ناقص — انسخو كامل.</div>');return true}
+ try{const B=num(z.b),N=num(z.p),rows=z.r.map(a=>{const cost=num(a[3])*num(z.x)+num(z.c)*num(a[4])/(B*N);return{code:String(a[0]),sizes:String(a[1]),name:z.t[a[2]][0]+' '+a[0],cat:z.t[a[2]][1],yuan:num(a[3]),cbm:num(a[4]),cost,sell:Math.round(cost)+num(z.g)}});
+  const sh=rows.reduce((s,r)=>s+num(z.c)*r.cbm,0);
+  if(z.n&&rows.length!==num(z.n)){pick('<div class="w er">الرابط ناقص — انسخو كامل.</div>');return true}
+  parse(JSON.stringify({app:'ROSKI-import',mark:z.m,title:z.h,supplier:z.s,rate:num(z.x),shipTotal:sh,bags:B,pcs:N,rows}))}catch(e){pick('<div class="w er">الرابط ناقص — انسخو كامل.</div>')}
+ return true}
+if(!fromHash())pick();
 </script></body></html>
