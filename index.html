@@ -357,6 +357,7 @@ function pForm(p={},after){const L=lots(p);open(`<h2>${p.id?'تعديل مودي
   const NL=lots(prod(p.id)).map(l=>{const k='lot_'+l.id,o=L.find(x=>x.id===l.id);return k in d&&o&&num(d[k])!==num(o.bags)?Object.assign({},l,{bags:Math.max(0,Math.round(num(d[k])))}):l}).filter(l=>num(l.bags)!==0);
   for(const k in d)if(k.startsWith('lot_'))delete d[k];for(const k of['pcs','sell','min'])d[k]=num(d[k]);
   const was=prod(p.id)||p,NL2=d.sell&&num(d.sell)!==num(was.sell)?NL.map(l=>Object.assign({},l,{sell:d.sell})):NL;
+  if(db&&PS.reduce((s,x)=>s+String(x.d||x.r||'').length,0)>850000){toast('الصور كبار بزاف لموديل واحد هنا — نقّص عدد الصور');return}
   F.dataset.busy=1;let refs=[];try{for(const x of PS)refs.push(x.d?await picPut(x.d):(!db&&/^data:/.test(x.r)?await picPut(x.r):x.r))}catch(err){delete F.dataset.busy;toast('تعذّر حفظ الصور — الذاكرة ممتلئة؟');return}
   const o=Object.assign({},was,d,{id:p.id||uid(),lots:NL2,pics:refs});delete o.img;o.stock=bagsIn(o);if(o.show&&o.stock<=0)o.show=false;
   await save('products',o);for(const r of orig)if(!refs.includes(r))picDel(r);delete F.dataset.busy;toast('تم حفظ الموديل');if(after){ret=null;after(o.id)}else close()};
@@ -488,10 +489,12 @@ function oForm(){
   else if(t.name){d[t.name]=t.type==='checkbox'?t.checked:t.value;if(t.name==='fee')d.autoFee=false;if(t.name==='cust')d.autoFee=true;if(t.name==='mode'){d.pay=t.value==='store'?'cash':'cod';d.autoFee=t.value!=='store';if(e.type==='input')return}}
   if(e.type==='change'||t.inputMode==='decimal')redraw(F,oForm)};
  $('#addL').onclick=()=>{d.lines.push({k:OP[0].k,bags:1,price:String(lsell(OP[0]))});oForm()};
- const qAdd=id=>{const p=prod(id);if(!p)return;const av=OP.filter(z=>z.p.id===id),ord=lotOrder(p).map(l=>l.id),z=av.slice().sort((a,b)=>(ord.indexOf(a.l.id)+1||99)-(ord.indexOf(b.l.id)+1||99))[0];if(!z){toast('ما بقاش مخزون في '+(codeOf(p)||p.name));return}
-  if(d.lines.length===1&&d.lines[0].auto){d.lines[0]={k:z.k,bags:1,price:String(lsell(z))};oForm();return}
-  const ex=d.lines.find(l=>{const x=opt(l.k);return x&&x.p.id===id});if(ex){ex.bags=num(ex.bags)+1;delete ex.auto;toast((codeOf(p)||p.name)+': '+ex.bags+' كيس')}
-  else{const nl={k:z.k,bags:1,price:String(lsell(z))};if(d.lines.length===1&&d.lines[0].auto)d.lines[0]=nl;else d.lines.push(nl)}oForm()};
+ const qAdd=id=>{const p=prod(id);if(!p)return;const ord=lotOrder(p).map(l=>l.id),av=OP.filter(z=>z.p.id===id).sort((a,b)=>(ord.indexOf(a.l.id)+1||99)-(ord.indexOf(b.l.id)+1||99));
+  if(d.lines.length===1&&d.lines[0].auto&&av[0]){d.lines[0]={k:av[0].k,bags:1,price:String(lsell(av[0]))};oForm();return}
+  const used=k=>d.lines.filter(l=>l.k===k).reduce((s,l)=>s+num(l.bags),0),z=av.find(z=>used(z.k)<num(z.l.bags));
+  if(!z){toast('ما بقاش مخزون في '+(codeOf(p)||p.name)+(av.length?' — زدت كلش اللي كاين':''));return}
+  const ex=d.lines.find(l=>l.k===z.k);if(ex){ex.bags=num(ex.bags)+1;delete ex.auto}else d.lines.push({k:z.k,bags:1,price:String(lsell(z))});
+  toast((codeOf(p)||p.name)+': '+d.lines.filter(l=>{const x=opt(l.k);return x&&x.p.id===id}).reduce((s,l)=>s+num(l.bags),0)+' كيس');oForm()};
  F.querySelectorAll('[data-qa]').forEach(b=>b.onclick=()=>qAdd(b.dataset.qa));
  {const qi=$('#oq'),qr=$('#oqr'),PP=[...new Set(OP.map(z=>z.p))];const stop=e=>e.stopPropagation();qi.addEventListener('change',stop);
   qi.addEventListener('input',e=>{e.stopPropagation();const s=NUMS(qi.value).trim().toUpperCase();if(!s){qr.innerHTML='';return}
@@ -863,7 +866,7 @@ async function readXlsx(file){const z=await unzip(await file.arrayBuffer()),X=t=
   rows[(+r.getAttribute('r')||rows.length+1)-1]=a}
  return rows.map(r=>r||[])}
 const xnum=v=>{let t=NUMS(String(v??'')).replace(/[^\d.,-]/g,'');if(!t)return 0;if(t.includes(',')&&t.includes('.'))t=t.lastIndexOf(',')>t.lastIndexOf('.')?t.replace(/\./g,'').replace(',','.'):t.replace(/,/g,'');else if(t.includes(','))t=/,\d{3}$/.test(t)&&!/^0,/.test(t)?t.replace(/,/g,''):t.replace(',','.');return Number(t)||0};
-function xlParse(rows){const H=[[/STYLE|ITEM\s*NO|ART|款号|货号/i,'code'],[/SIZE|尺码|码数/i,'size'],[/DESC|品名|名称/i,'desc'],[/QTY\s*\/\s*CTN|PCS\s*\/\s*CTN|每箱/i,'qpc'],[/T-?\s*CTNS|总箱数/i,'ctns'],[/T-?\s*QTY|总数量/i,'tqty'],[/U\.?\s*P|UNIT\s*PRICE|单价/i,'up'],[/T-?\s*AMOUNT|总金额|金额/i,'amt'],[/CBM|体积/i,'cbm']];
+function xlParse(rows){const H=[[/STYLE|ITEM\s*NO|\bART\b|款号|货号/i,'code'],[/SIZE|尺码|码数/i,'size'],[/DESC|品名|名称/i,'desc'],[/QTY\s*\/\s*CTN|PCS\s*\/\s*CTN|每箱/i,'qpc'],[/T-?\s*CTNS|总箱数/i,'ctns'],[/T-?\s*QTY|总数量/i,'tqty'],[/U\.?\s*P|UNIT\s*PRICE|单价/i,'up'],[/T-?\s*AMOUNT|总金额|金额/i,'amt'],[/CBM|体积/i,'cbm']];
  let hi=-1,C={};for(let i=0;i<Math.min(rows.length,40);i++){const c={};rows[i].forEach((v,j)=>{const s=String(v||'');for(const [re,k] of H)if(!(k in c)&&re.test(s)){if(k==='ctns'&&/NO|箱号/i.test(s)&&!/T-?\s*CTNS/i.test(s))continue;c[k]=j;break}});if('code' in c&&'up' in c){hi=i;C=c;break}}
  if(hi<0)return{err:'ما لقيتش سطر العناوين (STYLE NO و U.P/RMB) في الملف'};
  const L=[];let tot=null;
