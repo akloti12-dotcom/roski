@@ -302,7 +302,7 @@ let onlyShow=0;
 const gOf=p=>p&&p.show?(p.show===2?2:1):0,gName=i=>String((S.settings.groups||[])[i-1]||'').trim()||'قروب '+i,gStar=g=>g?'★'+g:'☆';
 function vProducts(){const nG=[0,1,2].map(g=>S.products.filter(p=>gOf(p)===g).length);if(onlyShow&&!nG[onlyShow])onlyShow=0;
   const list=S.products.filter(p=>(!onlyShow||gOf(p)===onlyShow)&&(!q||[p.name,p.sku,p.cat].join(' ').toUpperCase().includes(q.toUpperCase()))).sort((a,b)=>(gOf(a)||9)-(gOf(b)||9));
-  $('#view').innerHTML=`<div class="bar"><h2>الموديلات والمخزون</h2><input class="search" id="q" placeholder="بحث بالاسم أو الكود" value="${esc(q)}">${[1,2].map(g=>`<button class="btn ${onlyShow===g?'ind':'ghost'}" data-shf="${g}">★${g} ${esc(gName(g))} (${nG[g]})</button>`).join('')}${canWrite?'<button class="btn ghost" id="shSet">اختيار المعروض</button>':''}<button class="btn" id="catB">كتالوج المتوفر (واتساب)</button>${canWrite?'<button class="btn ind" id="addP">+ موديل</button>':''}</div>
+  $('#view').innerHTML=`<div class="bar"><h2>الموديلات والمخزون</h2><input class="search" id="q" placeholder="بحث بالاسم أو الكود" value="${esc(q)}">${[1,2].map(g=>`<button class="btn ${onlyShow===g?'ind':'ghost'}" data-shf="${g}">★${g} ${esc(gName(g))} (${nG[g]})</button>`).join('')}${canWrite?'<button class="btn ghost" id="shSet">اختيار المعروض</button>':''}<button class="btn ghost" id="tkB">🏷️ طباعة التيكات</button><button class="btn" id="catB">كتالوج المتوفر (واتساب)</button>${canWrite?'<button class="btn ind" id="addP">+ موديل</button>':''}</div>
   ${list.length?`<div class="scroll"><table class="stack"><thead><tr><th>الموديل</th><th>المقاسات / الألوان</th><th>المخزون حسب الشحنة</th><th>متوسط تكلفة القطعة</th><th>بيع القطعة</th><th>ربح القطعة</th><th>المجموع</th></tr></thead><tbody>
   ${list.map(p=>{const c=avgCost(p),m=num(p.sell)-c,L=lots(p);const pc=picsOf(p);return `<tr class="${bagsIn(p)<=num(p.min)?'low':''}" data-p="${esc(p.id)}"><td><div style="display:flex;gap:8px;align-items:center">${canWrite?`<button type="button" class="star" data-star="${esc(p.id)}" aria-label="المعروض: ${esc(gOf(p)?gName(gOf(p)):'لا')}" title="اضغط: ☆ ← ★1 ← ★2 ← ☆">${gStar(gOf(p))}</button>`:(p.show?`<span class="star on">${gStar(gOf(p))}</span>`:'')}${pc.length?picImg(pc[0],'width:44px;height:44px;object-fit:cover;border-radius:8px;flex:none'):''}<div><b>${esc(p.name)}</b><div class="meta">${esc([p.cat,p.sku].filter(Boolean).join(' · '))}${pc.length>1?' · '+pc.length+' صور':''}</div></div></div></td><td>${esc(p.sizes)}<div class="meta">${esc(p.colors)}</div></td>
   <td>${L.length?L.map(l=>`<div style="white-space:nowrap">${num(l.bags)} كيس × ${num(l.pcs)} قطعة <span class="meta">${l.no?'فاتورة #'+esc(l.no)+' · ':''}${fmt(l.cost)}</span></div>`).join(''):'<span class="meta">لا يوجد</span>'}</td>
@@ -974,7 +974,7 @@ async function cartonPages(b,counts){try{await Promise.all(['400','700'].map(w=>
    const font=(w,sz)=>x.font=`${w} ${sz}px ${FONT}`;const txt=(t,X,Y,o={})=>{font(o.w||400,o.sz||28);x.fillStyle=o.c||'#000';x.direction=o.ltr?'ltr':'rtl';x.textAlign=o.al||'right';x.textBaseline='top';x.fillText(String(t??''),X,Y)};
    const fit=(t,max,w)=>{let z=max;font(w,z);while(z>40&&x.measureText(t).width>CW)font(w,--z);return z};
    x.fillStyle='#fff';x.fillRect(0,0,W,H);let y=M;
-   txt(s.name||'ROSKI',W-M,y,{w:700,sz:30});txt('فاتورة #'+(b.no||'')+(b.date?' · '+b.date:''),M,y+4,{al:'left',sz:24});y+=50;x.fillStyle='#000';x.fillRect(M,y,CW,4);y+=26;
+   txt(s.name||'ROSKI',W-M,y,{w:700,sz:30});{const no=l.no??b.no,dt=l.date??b.date;if(no||dt)txt((no?'فاتورة #'+no:'')+(no&&dt?' · ':'')+(dt||''),M,y+4,{al:'left',sz:24})};y+=50;x.fillStyle='#000';x.fillRect(M,y,CW,4);y+=26;
    const zs=fit(code,300,700);txt(code,W/2,y,{al:'center',w:700,sz:zs,ltr:1});y+=zs+20;x.fillRect(M,y,CW,4);y+=24;
    const nm=String(p.name||l.name);let ns=fit(nm,64,700);txt(nm,W/2,y,{al:'center',w:700,sz:ns});y+=ns+22;
    if(p.sizes){txt('المقاسات: '+p.sizes,W/2,y,{al:'center',sz:38});y+=56}if(p.colors){txt('الألوان: '+p.colors,W/2,y,{al:'center',sz:32});y+=48}
@@ -982,18 +982,34 @@ async function cartonPages(b,counts){try{await Promise.all(['400','700'].map(w=>
  return pages}
 async function cartonPdf(b,counts){const P=await cartonPages(b,counts);if(!P.length)return null;const J=[];for(const c of P)J.push(new Uint8Array(await (await toBlob(c,'image/jpeg',0.9)).arrayBuffer()));return {n:P.length,pdf:pdfFrom(J,800,1200,283.46,425.2)}}
 let ctnShare=null;
-function ctnForm(b){b=S.buys.find(y=>y.id===b.id)||b;ctnShare=null;
- open(`<h2>تيكات الكراتين — فاتورة #${esc(b.no)}</h2><p class="meta">تيكة 10×15 لكل كرتون: الكود بخط كبير، الاسم، المقاسات، وعدد القطع. غيّر العدد إن أردت إعادة طباعة بعضها فقط.</p>
- <div class="pays">${b.lines.map((l,i)=>`<div><span><b dir="ltr">${esc(codeOf(prod(l.pid))||'—')}</b> ${esc(l.name)} <span class="meta">(${num(l.pcs)} قطعة في الكرتون)</span></span><input class="tk" data-ct="${i}" type="text" inputmode="decimal" value="${num(l.bags)}" aria-label="عدد تيكات ${esc(l.name)}"></div>`).join('')}</div>
+function ctnForm(b,o){o=o||{};if(!o.back)b=S.buys.find(y=>y.id===b.id)||b;ctnShare=null;const fn=o.file||('تيكات-فاتورة-'+b.no);
+ open(`<h2>${o.title?esc(o.title):'تيكات الكراتين — فاتورة #'+esc(b.no)}</h2><p class="meta">تيكة 10×15 لكل كرتون: الكود بخط كبير، الاسم، المقاسات، وعدد القطع. غيّر العدد إن أردت إعادة طباعة بعضها فقط.</p>
+ <div class="pays">${b.lines.map((l,i)=>`<div><span><b dir="ltr">${esc(codeOf(prod(l.pid))||'—')}</b> ${esc(l.name)} <span class="meta">(${num(l.pcs)} قطعة في الكرتون${o.back&&l.no?' · فاتورة #'+esc(l.no):''}${o.back?' · في المخزن '+num(l.bags):''})</span></span><input class="tk" data-ct="${i}" type="text" inputmode="decimal" value="${num(l.bags)}" aria-label="عدد تيكات ${esc(l.name)}"></div>`).join('')}</div>
  <div class="acts"><button type="button" class="btn ghost" id="ctX">رجوع</button><button type="button" class="btn ghost" id="ctPdf">حفظ PDF</button><button type="button" class="btn" id="ctGo">طباعة التيكات (مشاركة)</button></div>`);
- $('#ctX').onclick=()=>bView(S.buys.find(y=>y.id===b.id)||b);
+ $('#ctX').onclick=()=>o.back?o.back():bView(S.buys.find(y=>y.id===b.id)||b);
  const counts=()=>{const c=[...document.querySelectorAll('[data-ct]')].map(i=>num(i.value));if(c.some(v=>v<0||v!==Math.floor(v)||v>500)){toast('عدد غير صحيح');return null}if(!c.some(v=>v>0)){toast('اكتب عدد التيكات');return null}return c};
  const make=async()=>{const c=counts();if(!c)return null;for(const l of b.lines)ensureCode(l.pid);toast('جارٍ تجهيز التيكات…');return cartonPdf(b,c)};
- const savePdf=async r=>{const nm='تيكات-فاتورة-'+b.no+'.pdf';if(!await saveFile(nm,r.pdf)){const a=document.createElement('a');a.href=URL.createObjectURL(r.pdf);a.download=nm;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000)}toast(r.n+' تيكة 10×15 — اطبعها على طابعة الملصقات')};
+ const savePdf=async r=>{const nm=fn+'.pdf';if(!await saveFile(nm,r.pdf)){const a=document.createElement('a');a.href=URL.createObjectURL(r.pdf);a.download=nm;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),8000)}toast(r.n+' تيكة 10×15 — اطبعها على طابعة الملصقات')};
  $('#ctPdf').onclick=async()=>{const r=await make();if(r)savePdf(r)};
- $('#ctGo').onclick=async()=>{const bt=$('#ctGo');let F=ctnShare;if(!F){const r=await make();if(!r)return;F=[new File([r.pdf],'تيكات-فاتورة-'+b.no+'.pdf',{type:'application/pdf'})];F.n=r.n;F.r=r}
+ $('#ctGo').onclick=async()=>{const bt=$('#ctGo');let F=ctnShare;if(!F){const r=await make();if(!r)return;F=[new File([r.pdf],fn+'.pdf',{type:'application/pdf'})];F.n=r.n;F.r=r}
   if(!canShareFiles(F)){toast('المشاركة غير متاحة هنا — يُحفظ ملف PDF بدلها');savePdf(F.r||{pdf:F[0],n:F.n});return}
   try{await navigator.share({files:F,title:'تيكات الكراتين'});ctnShare=null;bt.textContent='طباعة التيكات (مشاركة)'}catch(e){if(e&&e.name==='NotAllowedError'){ctnShare=F;bt.textContent='التيكات جاهزة — شارك الآن ↗'}else if(!(e&&e.name==='AbortError'))savePdf(F.r||{pdf:F[0],n:F.n})}}}
+let tkCodes='';
+function stkForm(){const inS=S.products.filter(p=>bagsIn(p)>0);
+ open(`<h2>🏷️ طباعة التيكات من المخزون</h2><p class="meta">اكتب أكواد الموديلات اللي تحب تطبعلهم (بينهم فراغ أو فاصلة)، ولا اضغط «كل المخزون». يطلع عدد التيكات = عدد الأكياس الموجودة في المخزن، وتقدر تبدّلو.</p>
+ <label>الأكواد<textarea id="tkC" rows="3" dir="ltr" placeholder="301 401 K1001">${esc(tkCodes)}</textarea></label>
+ <p class="meta">في المخزن: ${inS.length} موديل · ${inS.reduce((a,p)=>a+bagsIn(p),0)} كيس</p>
+ <div class="acts"><button type="button" class="btn ghost" id="tkX">إغلاق</button><button type="button" class="btn ghost" id="tkAll">كل المخزون</button><button type="button" class="btn" id="tkGo">اعرض التيكات</button></div>`);
+ $('#tkX').onclick=close;
+ const go=all=>{let ps,miss=[],zero=[];
+  if(all){ps=inS;tkCodes=''}else{tkCodes=$('#tkC').value.trim();const cs=[...new Set(tkCodes.split(/[\s,،;]+/).filter(Boolean).map(c=>c.toUpperCase()))];
+   if(!cs.length){toast('اكتب الأكواد ولا اضغط «كل المخزون»');return}
+   ps=[];for(const c of cs){const p=S.products.find(x=>String(codeOf(x)).toUpperCase()===c);if(!p)miss.push(c);else if(bagsIn(p)<=0)zero.push(c);else if(!ps.includes(p))ps.push(p)}}
+  const lines=[];for(const p of ps)for(const l of lots(p))if(num(l.bags)>0)lines.push({pid:p.id,name:p.name,pcs:num(l.pcs)||num(p.pcs),bags:num(l.bags),no:l.no,date:l.date});
+  if(!lines.length){toast((miss.length?'ما لقيتش: '+miss.join(' '):'')+(zero.length?' · خلاص من المخزن: '+zero.join(' '):'')||'المخزن فارغ');return}
+  ctnForm({lines},{back:stkForm,title:all?'تيكات كل المخزون':'تيكات '+ps.length+' موديل',file:'تيكات-المخزون'});
+  if(miss.length||zero.length)setTimeout(()=>toast((miss.length?'ما لقيتش: '+miss.join(' '):'')+(miss.length&&zero.length?' · ':'')+(zero.length?'خلاص من المخزن: '+zero.join(' '):'')),300)};
+ $('#tkGo').onclick=()=>go(false);$('#tkAll').onclick=()=>go(true)}
 /* ---------- store-sale receipt: 80 mm roll (576 dots wide) ---------- */
 function rcCanvas(o){const s=S.settings,c=cust(o.cust),W=576,M=14,CW=W-2*M,n=v=>Math.round(num(v)).toLocaleString('en-US');
  const cv=document.createElement('canvas');cv.width=W;cv.height=4000;let x=cv.getContext('2d'),y=M;
@@ -1239,7 +1255,7 @@ $('#view').addEventListener('click',e=>{const t=e.target;
  if(t.dataset.addbr){const w=$('#brW').value;if(!w){toast('اختر الولاية أولاً');return}const box=$('#brs');box.insertAdjacentHTML('beforeend',brRow({id:uid(),name:'',fee:'',w}));box.lastElementChild.querySelector('input').focus();$('#setF').dataset.dirty=1}
  if(t.dataset.rmbr){const row=t.closest('.br'),bid=(row.querySelector('[name^=brn_]')||{name:''}).name.slice(4),n=S.customers.filter(c=>c.branch===bid).length;if(n&&!row.dataset.ok){row.dataset.ok=1;toast(n+' زبون مسجّل على هذا الفرع — اضغط × مرة أخرى للحذف');return}row.remove();$('#setF').dataset.dirty=1}
  if(t.id==='wFill'){const v=$('#wAll').value.trim();if(!v){toast('اكتب السعر الموحّد أولاً');return}let n=0;$('#setF').querySelectorAll('[name^=wf_]').forEach(i=>{if(!i.value.trim()){i.value=v;n++}});$('#setF').dataset.dirty=1;toast('وُضع في '+n+' ولاية — اضغط حفظ')}
- if(t.id==='catB')catForm();if(t.id==='bkSave')bkSave();if(t.id==='lkSave')lkSave();if(t.id==='lkReg')lkReg();if(t.id==='lkNow')lock();if(t.id==='lkOff'){if(t.dataset.c&&Date.now()-t.dataset.c<4000)lkOff();else{t.dataset.c=Date.now();t.textContent='اضغط مرة أخرى للتأكيد'}}if(t.id==='bkGo'&&bkPend){const d=bkPend;bkPend=null;bkApply(d)}if(t.id==='bkNo'){bkPend=null;$('#bkMsg').innerHTML=''}if(t.id==='bkPaste')bkLoad($('#bkText').value.trim());if(t.id==='addP')pForm();if(t.id==='addC')cForm();if(t.id==='addB')bForm()});
+ if(t.id==='catB')catForm();if(t.id==='tkB')stkForm();if(t.id==='bkSave')bkSave();if(t.id==='lkSave')lkSave();if(t.id==='lkReg')lkReg();if(t.id==='lkNow')lock();if(t.id==='lkOff'){if(t.dataset.c&&Date.now()-t.dataset.c<4000)lkOff();else{t.dataset.c=Date.now();t.textContent='اضغط مرة أخرى للتأكيد'}}if(t.id==='bkGo'&&bkPend){const d=bkPend;bkPend=null;bkApply(d)}if(t.id==='bkNo'){bkPend=null;$('#bkMsg').innerHTML=''}if(t.id==='bkPaste')bkLoad($('#bkText').value.trim());if(t.id==='addP')pForm();if(t.id==='addC')cForm();if(t.id==='addB')bForm()});
 $('#view').addEventListener('change',e=>{const t=e.target;if(t.id==='sd'){shipDay=t.value||today();render(true)}if(t.id==='rs'){rSeason=t.value;render(true)}
  if(t.dataset.pp){t.checked?pskip.delete(t.dataset.pp):pskip.add(t.dataset.pp);render()}
  if(t.dataset.ck){t.checked?skip.delete(t.dataset.ck):skip.add(t.dataset.ck);render()}
@@ -1250,6 +1266,5 @@ $('#view').addEventListener('submit',e=>{if(e.target.id==='setF'){e.preventDefau
 render();
 }
 </script>
-<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')</script>
-</body>
+<script>if('serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js')</script></body>
 </html>
